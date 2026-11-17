@@ -6,6 +6,8 @@ from collections import defaultdict
 import networkx as nx
 import owlready2 as owl
 import matplotlib.pyplot as plt
+
+#winget install Microsoft.OpenJDK.17 on cmd.exe
 owl.JAVA_EXE = r"C:\Program Files\Microsoft\jdk-17.0.21.21-hotspot\bin\java.exe"  # Replace with your actual java.exe path
 
 
@@ -126,7 +128,6 @@ def build_full_facebook_ontology(graph, deg, btw, clo, user_to_circles, all_circ
         class shared(User >> Post): pass
         class taggedUserIn(User >> Post): pass
 
-        # --- 17 DATA PROPERTIES (Fig. 4 & Table 1) ---
         class activityLevel(User >> int, owl.FunctionalProperty): pass
         class friendshipWeight(User >> float, owl.FunctionalProperty): pass
         class hasEmail(User >> str, owl.FunctionalProperty): pass
@@ -145,7 +146,7 @@ def build_full_facebook_ontology(graph, deg, btw, clo, user_to_circles, all_circ
         class importance(User >> float, owl.FunctionalProperty): pass
         class trustScore(User >> float, owl.FunctionalProperty): pass
 
-        # --- SPARQL Flag Properties (Step 2 Rules) ---
+
         class hasHighInfluence(User >> bool, owl.FunctionalProperty): pass
         class isConnector(User >> bool, owl.FunctionalProperty): pass
         class isHighlyConnected(User >> bool, owl.FunctionalProperty): pass

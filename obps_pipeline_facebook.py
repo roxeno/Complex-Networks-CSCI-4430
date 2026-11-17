@@ -7,6 +7,7 @@ import matplotlib.pyplot as plt
 import networkx as nx
 import owlready2 as owl
 
+#lite
 
 # ==============================================================================
 # DATA & GRAPH PREPROCESSING
