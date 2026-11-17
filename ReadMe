@@ -1,0 +1,212 @@
+# Key Player Identification in the ego-Facebook Network
+
+A complex network analysis project comparing classical centrality measures
+against a modern algorithm (OBPS) for identifying key players in a social
+network, using the SNAP ego-Facebook dataset.
+
+---
+
+## Purpose
+
+Social networks are everywhere — Facebook, Twitter, citation graphs, email
+networks. A recurring question in network science is: **who matters most in
+this network?**
+
+This question sounds simple but is not. "Importance" can mean many things:
+
+- Having the most connections (popularity)
+- Sitting on the shortest paths between others (bridging)
+- Being connected to other important nodes (prestige)
+
+Each definition leads to a different **centrality measure**, and each measure
+often identifies a *different* set of key players. The field has no consensus
+on which measure is best.
+
+Recently, a paper proposed the **Ontology-Based Parallel Splitting (OBPS)**
+algorithm, claiming it outperforms traditional centrality measures by
+combining structural information with semantic reasoning. However, this claim
+has not been independently verified on the ego-Facebook dataset.
+
+**Our project asks:** How do classical centrality measures compare against
+each other — and against OBPS — when identifying key players in the
+ego-Facebook network, using user-created circles as ground truth?
+
+---
+
+## Research Question
+
+> How do Degree, Betweenness, and Eigenvector centrality differ in their
+> identification of key players within the ego-Facebook network, and how
+> well do their top-ranked nodes align with the user-created circles
+> (ground-truth social groups) in the dataset?
+
+---
+
+## Why It Matters
+
+1. **No single centrality measure is universally correct.** Each captures a
+   different dimension of importance. Understanding where they agree and
+   disagree is a foundational complex-network skill.
+
+2. **Newer algorithms claim to be better — but need verification.** OBPS
+   reports strong performance on several SNAP datasets. Testing it
+   conceptually on ego-Facebook provides independent scrutiny.
+
+3. **Ground truth is rare.** Most networks do not come with labels telling
+   you who the "real" key players are. The ego-Facebook dataset uniquely
+   provides user-created circles — the actual social groups that a real
+   person formed — which lets us validate whether centrality measures
+   identify people the user themselves considered important.
+
+4. **Practical impact.** Researchers, marketers, and platform designers
+   need guidance on whether to use simple measures like Degree or invest
+   in complex algorithms.
+
+---
+
+## Dataset
+
+**Source:** [Stanford Large Network Dataset Collection (SNAP)](https://snap.stanford.edu/data/ego-Facebook.html)
+
+**Dataset:** ego-Facebook — social circles from Facebook (anonymized)
+
+### Files Used
+
+| File | Description |
+|------|-------------|
+| `0.edges` | Edge list for ego node 0's friend network |
+| `0.circles` | Circles (friends lists) created by ego node 0 |
+| `0.feat` | Anonymized profile features (optional) |
+
+### Network Properties
+
+| Property | Value |
+|----------|-------|
+| Nodes | ~333 |
+| Edges | ~2,500 |
+| Direction | Undirected |
+| Weights | Unweighted |
+| Node attributes | Circle membership (from `0.circles`) |
+| Edge attributes | None |
+
+### What Are "Circles"?
+
+Circles are **friends lists** created by the ego user. For example, a user
+might group friends into circles like "family," "coworkers," or "college
+friends." These represent the user's own perception of their social groups.
+
+Because they come directly from the user, they serve as **ground truth** —
+the "correct answer" against which we can validate centrality measures.
+
+---
+
+## Network Representation
+
+- **Nodes:** Facebook users (each identified by a numeric ID)
+- **Edges:** Undirected friendship connections (mutual on Facebook)
+- **Direction:** Undirected
+- **Weights:** Unweighted (all edges treated equally)
+- **Node attributes:** Circle membership (one or more circles per node)
+- **Edge attributes:** None
+
+---
+
+## Method
+
+### 1. Load the Network
+Import `0.edges` into Cytoscape as an undirected network.
+
+### 2. Compute Centrality Measures
+Using NetworkX, compute for every node:
+
+- **Degree centrality** — number of connections
+- **Betweenness centrality** — frequency of lying on shortest paths
+- **Eigenvector centrality** — connection to other important nodes
+
+### 3. Rank and Extract Top-K
+Identify the top 10 (and top 1%) nodes by each measure.
+
+### 4. Compare Overlap
+Measure how much the three rankings overlap using set intersection.
+
+### 5. Validate Against Circles
+For each top-K set, count how many circles each node belongs to.
+The measure whose top nodes appear in the most circles best matches the
+user's perception of importance.
+
+### 6. Compare to OBPS
+Reference the OBPS paper's reported performance as a modern benchmark.
+Discuss whether its added complexity appears justified.
+
+---
+
+## Tools
+
+| Tool | Purpose |
+|------|---------|
+| **NetworkX** | Compute centrality measures |
+| **Cytoscape** | Visualize the network and node attributes |
+| **Python** | Data processing and analysis |
+| **`convert.py`** | Reformat `.circles` files for Cytoscape import |
+
+---
+
+## Repository Structure
+├── README.md # This file
+├── convert.py # .circles → Cytoscape table converter
+├── dataset/
+│ ├── facebook-combined
+│       ├── facebook_combined.txt
+│ └── facebook
+|       ├── .circles, .edges, .egofeat, .feat ,.featnames 
+├── research-paper/
+│ └── s42979-025-04113-y.pdf
+├── src/
+│ └── ReadMe
+│ └── converter.py
+
+---
+
+## Expected Outcomes
+
+- **Degree and Eigenvector centrality** will likely rank the ego node and
+  its most-connected friends highest.
+- **Betweenness centrality** may identify different nodes — especially
+  "bridge" nodes connecting otherwise-separate clusters.
+- **Overlap between measures** may be lower than expected, reinforcing that
+  no single measure captures all dimensions of importance.
+- **Validation against circles** will reveal whether "popular" nodes are
+  also "socially central" across multiple groups.
+
+---
+
+## Limitations
+
+- **Unweighted edges:** All friendships treated equally. Real friendships
+  vary in strength.
+- **Single ego network:** We focus on ego node 0 only, so findings may not
+  generalize to all 10 ego networks.
+- **No live OBPS implementation:** We compare against the paper's reported
+  results, not a running implementation.
+- **Anonymized attributes:** Profile features are obscured, limiting
+  semantic analysis.
+
+---
+
+## References
+
+1. Leskovec, J., & Krevl, A. (2014). SNAP Datasets: Stanford Large Network
+   Dataset Collection. http://snap.stanford.edu/data
+
+2. McAuley, J., & Leskovec, J. (2012). Learning to Discover Social Circles
+   in Ego Networks. NIPS.
+
+3. Ontology-Based Parallel Splitting for Key Player Identification.
+   SN Computer Science, 2025. DOI: 10.1007/s42979-025-04113-y
+
+---
+
+## License
+
+This project is for academic use. Dataset is provided by SNAP under their
+original terms.

@@ -1,0 +1,15 @@
+ONLY CONVERTS CIRCLE FILE
+
+facebook_converter.py converts on facebook circles artribute
+twitter_converter.py converts on twitter circles arrtribute
+
+
+To use python facebook_converter.py or twitter_converter.py,
+
+
+In terminal, if the file is in the same folder write
+python3 -m converter filename
+
+else if the file is not in the same folder write
+python3 -m converter filepath/filename
+
