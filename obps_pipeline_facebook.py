@@ -3,6 +3,7 @@ import json
 import os
 import time
 from collections import defaultdict
+import matplotlib.pyplot as plt
 import networkx as nx
 import owlready2 as owl
 
@@ -34,7 +35,7 @@ def load_all_circles(folder_path="dataset/facebook"):
 
 def load_graph_and_centralities(
     edgelist_path="dataset/facebook-combined/facebook_combined.txt",
-    cache_path="fb_centralities_cache.json",
+    cache_path="cache/fb_centralities_cache.json",
 ):
     """Loads Facebook edge list into NetworkX and caches structural centralities."""
     m = nx.read_edgelist(edgelist_path, nodetype=int)
@@ -151,7 +152,7 @@ def run_ontology_obps(
 
 
 # ==============================================================================
-# GROUND TRUTH & BENCHMARK EVALUATION
+# PART C: GROUND TRUTH & BENCHMARK EVALUATION
 # ==============================================================================
 def get_pseudo_ground_truth(graph, deg, btw):
     """Top 5% in BOTH degree and betweenness centrality = true key players."""
@@ -168,6 +169,48 @@ def evaluate(predicted_nodes, true_nodes):
     recall = tp / len(true_nodes) if true_nodes else 0.0
     f1 = (2 * precision * recall / (precision + recall)) if (precision + recall) > 0 else 0.0
     return precision, recall, f1
+
+# ==============================================================================
+# PART D: Visualizer
+# ==============================================================================
+
+def visualize_forest_clearing(full_graph, G_prime, communities, top_36_players):
+    fig, axes = plt.subplots(1, 2, figsize=(16, 7))
+
+    # --- LEFT: Figure 6 (The Raw Dense Forest: 4,039 nodes) ---
+    pos_full = nx.spring_layout(full_graph, seed=42, iterations=30)
+    nx.draw_networkx_edges(full_graph, pos_full, ax=axes[0], alpha=0.05, edge_color="gray")
+    nx.draw_networkx_nodes(full_graph, pos_full, ax=axes[0], node_size=12, node_color="#2b5c8f")
+    axes[0].set_title(f"Before OBPS: Raw Graph G ({full_graph.number_of_nodes()} nodes)\nTangled hairball — hard to see structure")
+    axes[0].axis("off")
+
+    # --- RIGHT: Figure 7 (Cleared Forest G': 767 nodes in 10 Louvain Clusters) ---
+    pos_prime = nx.spring_layout(G_prime, seed=42, iterations=50)
+
+    # Color each node by which of the 10 Louvain clusters it belongs to
+    node_to_cluster = {}
+    for cluster_idx, comm in enumerate(communities):
+        for node in comm:
+            node_to_cluster[node] = cluster_idx
+
+    colors = [node_to_cluster[n] for n in G_prime.nodes()]
+    # Make the top 36 predicted key players larger so they stand out
+    sizes = [120 if n in top_36_players else 25 for n in G_prime.nodes()]
+
+    nx.draw_networkx_edges(G_prime, pos_prime, ax=axes[1], alpha=0.12, edge_color="gray")
+    nx.draw_networkx_nodes(
+        G_prime, pos_prime, ax=axes[1],
+        node_color=colors, cmap=plt.cm.tab10, node_size=sizes, alpha=0.9
+    )
+    axes[1].set_title(
+        f"After OBPS: Filtered Graph G' ({G_prime.number_of_nodes()} nodes)\n"
+        f"{len(communities)} Louvain Clusters (Large dots = Top 36 Key Players)"
+    )
+    axes[1].axis("off")
+
+    plt.tight_layout()
+    plt.savefig("obps_forest_comparison.png", dpi=300)
+    plt.show()
 
 
 if __name__ == "__main__":
@@ -199,3 +242,5 @@ if __name__ == "__main__":
             f"Clusters: {len(comms):<2} | Time: {obps_time:.3f}s | "
             f"P: {prec:.4f} | R: {rec:.4f} | F1: {f1:.4f}"
         )
+
+    visualize_forest_clearing(m, G_p, comms, set(top_pred))
