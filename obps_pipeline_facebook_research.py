@@ -6,6 +6,7 @@ from collections import defaultdict
 import networkx as nx
 import owlready2 as owl
 import matplotlib.pyplot as plt
+import numpy as np
 
 #winget install Microsoft.OpenJDK.17 on cmd.exe
 owl.JAVA_EXE = r"C:\Program Files\Microsoft\jdk-17.0.21.21-hotspot\bin\java.exe"  # Replace with your actual java.exe path
@@ -318,6 +319,105 @@ def visualize_forest_clearing(full_graph, G_prime, communities, top_players):
     plt.savefig("obps_forest_comparison_researcher.png", dpi=300)
     plt.show()
 
+def plot_baseline_comparison(results, save_path="obps_baseline_comparison_researcher.png"):
+    methods = [row[0] for row in results]
+    precision_scores = [row[3] for row in results]
+    recall_scores = [row[4] for row in results]
+    f1_scores = [row[5] for row in results]
+
+    x = np.arange(len(methods))
+    width = 0.25
+
+    fig, ax = plt.subplots(figsize=(12, 6))
+
+    bars_p = ax.bar(x - width, precision_scores, width, label="Precision", color="#2b5c8f")
+    bars_r = ax.bar(x, recall_scores, width, label="Recall", color="#4a90e2")
+    bars_f1 = ax.bar(x + width, f1_scores, width, label="F1-Score", color="#e67e22")
+
+    for bars in (bars_p, bars_r, bars_f1):
+        for bar in bars:
+            height = bar.get_height()
+            ax.annotate(
+                f"{height:.3f}",
+                xy=(bar.get_x() + bar.get_width() / 2, height),
+                xytext=(0, 4),
+                textcoords="offset points",
+                ha="center",
+                va="bottom",
+                fontsize=8.5,
+                fontweight="bold",
+            )
+
+    ax.set_ylabel("Score", fontsize=11, fontweight="bold")
+    ax.set_title(
+        "Key-Player Detection: Full OBPS (HermiT + SPARQL) vs. Traditional Baselines",
+        fontsize=12.5,
+        fontweight="bold",
+        pad=14,
+    )
+    ax.set_xticks(x)
+    ax.set_xticklabels(methods, rotation=15, ha="right", fontsize=10)
+    ax.set_ylim(0, min(1.0, max(max(precision_scores), max(recall_scores), max(f1_scores)) + 0.15))
+    ax.yaxis.grid(True, linestyle="--", alpha=0.4)
+    ax.set_axisbelow(True)
+    ax.legend(frameon=True, fontsize=10)
+
+    plt.tight_layout()
+    plt.savefig(save_path, dpi=300)
+    plt.show()
+    print(f"Saved grouped bar chart to {save_path}")
+
+
+def run_traditional_baselines(graph, clo, true_players, obps_ranked, obps_time, obps_nodes, k=None):
+    if k is None:
+        k = len(true_players)
+
+    results = []
+
+    # 1. Traditional Closeness Centrality
+    t0 = time.time()
+    clo_top = [n for n, _ in sorted(clo.items(), key=lambda x: x[1], reverse=True)[:k]]
+    p, r, f1 = evaluate_predictions(clo_top, true_players)
+    results.append(("Closeness Centrality", graph.number_of_nodes(), time.time() - t0, p, r, f1))
+
+    # 2. Traditional Eigenvector Centrality
+    t0 = time.time()
+    eig = nx.eigenvector_centrality(graph, max_iter=500)
+    eig_top = [n for n, _ in sorted(eig.items(), key=lambda x: x[1], reverse=True)[:k]]
+    p, r, f1 = evaluate_predictions(eig_top, true_players)
+    results.append(("Eigenvector Centrality", graph.number_of_nodes(), time.time() - t0, p, r, f1))
+
+    # 3. Traditional Full-Graph PageRank (No Ontology, No Pruning)
+    t0 = time.time()
+    pr = nx.pagerank(graph)
+    pr_top = [n for n, _ in sorted(pr.items(), key=lambda x: x[1], reverse=True)[:k]]
+    p, r, f1 = evaluate_predictions(pr_top, true_players)
+    results.append(("Full-Graph PageRank", graph.number_of_nodes(), time.time() - t0, p, r, f1))
+
+    # 4. Ablation: Full-Graph Louvain + PageRank (Clustering WITHOUT Ontology Pruning)
+    t0 = time.time()
+    full_comms = nx.community.louvain_communities(graph, seed=42)
+    comm_size = {n: len(c) / graph.number_of_nodes() for c in full_comms for n in c}
+    ablation_scores = {n: pr[n] * comm_size[n] for n in graph.nodes()}
+    abl_top = [n for n, _ in sorted(ablation_scores.items(), key=lambda x: x[1], reverse=True)[:k]]
+    p, r, f1 = evaluate_predictions(abl_top, true_players)
+    results.append(("Louvain + PR (No Ontology)", graph.number_of_nodes(), time.time() - t0, p, r, f1))
+
+    # 5. Full Researcher OBPS Pipeline (38-Class OWL + HermiT + SPARQL + Pruned Louvain + Weighted PR)
+    obps_top = [n for n, _ in obps_ranked[:k]]
+    p, r, f1 = evaluate_predictions(obps_top, true_players)
+    results.append(("OBPS (Full OWL + HermiT)", obps_nodes, obps_time, p, r, f1))
+
+    print("\n" + "=" * 84)
+    print(f"{'Method':<32} | {'Nodes':<6} | {'Time(s)':<8} | {'Prec':<7} | {'Rec':<7} | {'F1':<7}")
+    print("-" * 84)
+    for name, n_count, dt, prec, rec, f1_score in results:
+        print(f"{name:<32} | {n_count:<6} | {dt:<8.3f} | {prec:<7.4f} | {rec:<7.4f} | {f1_score:<7.4f}")
+    print("=" * 84)
+
+    plot_baseline_comparison(results)
+    return results
+
 if __name__ == "__main__":
     m, degOfM, btwOfM, cloOfM = load_graph_and_centralities()
     user_circles, circle_ids = load_all_circles("dataset/facebook")
@@ -326,13 +426,9 @@ if __name__ == "__main__":
     print(f"Dataset: {m.number_of_nodes()} nodes, {m.number_of_edges()} edges, {len(circle_ids)} circles")
     print(f"Pseudo-Ground Truth (Top 5% Degree ∩ Betweenness): {len(true_players)} key players\n")
 
-    # Baseline: Unweighted full-graph PageRank
-    t0 = time.time()
-    base_pr = nx.pagerank(m)
-    base_time = time.time() - t0
-    base_top = [n for n, _ in sorted(base_pr.items(), key=lambda x: x[1], reverse=True)[:len(true_players)]]
-    bp, br, bf1 = evaluate_predictions(base_top, true_players)
-    print(f"[Baseline Full PageRank] Time: {base_time:.3f}s | P: {bp:.4f} | R: {br:.4f} | F1: {bf1:.4f}\n")
+    best_ranked = None
+    best_time = 0.0
+    best_nodes = 0
 
     # Threshold sweep matching Figs. 8 & 9
     thresholds = [0.005, 0.01, 0.02, 0.03, 0.05]
@@ -342,7 +438,6 @@ if __name__ == "__main__":
             threshold=thresh, run_hermit=True
         )
 
-        # Evaluate against ground truth
         pred_nodes = [n for n, _ in ranked[:len(true_players)]]
         prec, rec, f1 = evaluate_predictions(pred_nodes, true_players)
 
@@ -352,8 +447,10 @@ if __name__ == "__main__":
             f"P: {prec:.4f} | R: {rec:.4f} | F1: {f1:.4f}"
         )
 
-        # Save the ontology at optimal threshold 0.02 and print Table 1 schema stats
         if thresh == 0.02:
+            best_ranked = ranked
+            best_time = elapsed
+            best_nodes = G_p.number_of_nodes()
             onto.save(file="facebook_ontology_full.owl", format="rdfxml")
             print(
                 f"  -> Saved facebook_ontology_full.owl | Classes: {len(list(onto.classes()))} | "
@@ -362,3 +459,12 @@ if __name__ == "__main__":
                 f"Individuals: {len(list(onto.individuals()))}"
             )
             visualize_forest_clearing(m, G_p, comms, set(pred_nodes))
+
+        # Clean up ontology world so individuals do not accumulate across iterations
+        onto.destroy()
+
+    # Run traditional baselines and generate grouped comparison bar chart
+    if best_ranked is not None:
+        run_traditional_baselines(
+            m, cloOfM, true_players, best_ranked, best_time, obps_nodes=best_nodes
+        )

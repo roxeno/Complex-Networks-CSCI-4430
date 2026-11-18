@@ -213,9 +213,56 @@ def visualize_forest_clearing(full_graph, G_prime, communities, top_36_players):
     plt.savefig("obps_forest_comparison.png", dpi=300)
     plt.show()
 
+def run_traditional_baselines(graph, clo, true_players, obps_ranked, obps_time, obps_nodes, k=None):
+    if k is None:
+        k = len(true_players)
+
+    results = []
+
+    # 1. Traditional Closeness Centrality
+    t0 = time.time()
+    clo_top = [n for n, _ in sorted(clo.items(), key=lambda x: x[1], reverse=True)[:k]]
+    p, r, f1 = evaluate(clo_top, true_players)
+    results.append(("Closeness Centrality", graph.number_of_nodes(), time.time() - t0, p, r, f1))
+
+    # 2. Traditional Eigenvector Centrality
+    t0 = time.time()
+    eig = nx.eigenvector_centrality(graph, max_iter=500)
+    eig_top = [n for n, _ in sorted(eig.items(), key=lambda x: x[1], reverse=True)[:k]]
+    p, r, f1 = evaluate(eig_top, true_players)
+    results.append(("Eigenvector Centrality", graph.number_of_nodes(), time.time() - t0, p, r, f1))
+
+    # 3. Traditional Full-Graph PageRank (No Ontology, No Pruning)
+    t0 = time.time()
+    pr = nx.pagerank(graph)
+    pr_top = [n for n, _ in sorted(pr.items(), key=lambda x: x[1], reverse=True)[:k]]
+    p, r, f1 = evaluate(pr_top, true_players)
+    results.append(("Full-Graph PageRank", graph.number_of_nodes(), time.time() - t0, p, r, f1))
+
+    # 4. Ablation: Full-Graph Louvain + PageRank (Clustering WITHOUT Ontology Pruning)
+    t0 = time.time()
+    full_comms = nx.community.louvain_communities(graph, seed=42)
+    comm_size = {n: len(c) / graph.number_of_nodes() for c in full_comms for n in c}
+    ablation_scores = {n: pr[n] * comm_size[n] for n in graph.nodes()}
+    abl_top = [n for n, _ in sorted(ablation_scores.items(), key=lambda x: x[1], reverse=True)[:k]]
+    p, r, f1 = evaluate(abl_top, true_players)
+    results.append(("Louvain + PR (No Ontology)", graph.number_of_nodes(), time.time() - t0, p, r, f1))
+
+    # 5. Your OBPS Method (at optimal threshold = 0.02)
+    obps_top = [n for n, _ in obps_ranked[:k]]
+    p, r, f1 = evaluate(obps_top, true_players)
+    results.append(("OBPS (Lite Ontology Pipeline)", obps_nodes, obps_time, p, r, f1))
+
+    print("\n" + "=" * 84)
+    print(f"{'Method':<32} | {'Nodes':<6} | {'Time(s)':<8} | {'Prec':<7} | {'Rec':<7} | {'F1':<7}")
+    print("-" * 84)
+    for name, n_count, dt, prec, rec, f1_score in results:
+        print(f"{name:<32} | {n_count:<6} | {dt:<8.3f} | {prec:<7.4f} | {rec:<7.4f} | {f1_score:<7.4f}")
+    print("=" * 84)
+    return results
+
 
 if __name__ == "__main__":
-    # 1. Load graph, centralities, and circle memberships
     m, degOfM, btwOfM, cloOfM = load_graph_and_centralities()
     user_circles, circle_ids = load_all_circles("dataset/facebook")
     true_players = get_pseudo_ground_truth(m, degOfM, btwOfM)
@@ -223,15 +270,13 @@ if __name__ == "__main__":
     print(f"Loaded {m.number_of_nodes()} nodes, {m.number_of_edges()} edges, {len(circle_ids)} circles.")
     print(f"Pseudo-ground truth key players (top 5% overlap): {len(true_players)} nodes\n")
 
-    # 2. Baseline Comparison: Full-graph unweighted PageRank (No ontology/splitting)
-    t0 = time.time()
-    full_pr = nx.pagerank(m)
-    base_time = time.time() - t0
-    base_top = [n for n, _ in sorted(full_pr.items(), key=lambda x: x[1], reverse=True)[:len(true_players)]]
-    b_prec, b_rec, b_f1 = evaluate(base_top, true_players)
-    print(f"[Baseline Full PageRank] Time: {base_time:.3f}s | Precision: {b_prec:.4f} | Recall: {b_rec:.4f} | F1: {b_f1:.4f}\n")
+    best_ranked = None
+    best_time = 0.0
+    best_nodes = 0
+    best_comms = None
+    best_G_p = None
+    best_top_pred = None
 
-    # 3. OBPS Threshold Sweep (matching Figs. 8 & 9 in the paper)
     for thresh in [0.005, 0.01, 0.02, 0.03, 0.05]:
         ranked, comms, G_p, obps_time = run_ontology_obps(
             m, degOfM, btwOfM, cloOfM, user_circles, circle_ids, threshold=thresh
@@ -244,4 +289,17 @@ if __name__ == "__main__":
             f"P: {prec:.4f} | R: {rec:.4f} | F1: {f1:.4f}"
         )
 
-    visualize_forest_clearing(m, G_p, comms, set(top_pred))
+        if thresh == 0.02:
+            best_ranked = ranked
+            best_time = obps_time
+            best_nodes = G_p.number_of_nodes()
+            best_comms = comms
+            best_G_p = G_p
+            best_top_pred = top_pred
+
+    # Compare optimal OBPS (thresh=0.02) against all 4 traditional baselines
+    if best_ranked is not None:
+        run_traditional_baselines(
+            m, cloOfM, true_players, best_ranked, best_time, obps_nodes=best_nodes
+        )
+        visualize_forest_clearing(m, best_G_p, best_comms, set(best_top_pred))
