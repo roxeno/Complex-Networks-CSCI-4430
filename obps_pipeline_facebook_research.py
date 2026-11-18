@@ -266,7 +266,7 @@ def run_obps_experiment(graph, deg, btw, clo, user_to_circles, all_circle_ids, t
         ranked_players = []
 
     exec_time = time.time() - t_start
-    return onto, ranked_players, communities, G_prime, exec_time
+    return onto, ranked_players, communities, G_prime, user_individuals, exec_time
 
 
 # ==============================================================================
@@ -418,6 +418,32 @@ def run_traditional_baselines(graph, clo, true_players, obps_ranked, obps_time, 
     plot_baseline_comparison(results)
     return results
 
+def export_to_cytoscape(full_graph, G_prime, communities, ranked_players, true_players, user_individuals, onto):
+    # Tag full raw graph G
+    G_export = full_graph.copy()
+    for n in G_export.nodes():
+        G_export.nodes[n]["in_G_prime"] = n in G_prime
+        G_export.nodes[n]["is_ground_truth"] = n in true_players
+    nx.write_graphml(G_export, "facebook_raw_G.graphml")
+
+    # Tag pruned subgraph G' with cluster, semantic role, score, and ground-truth labels
+    node_to_cluster = {node: idx for idx, comm in enumerate(communities) for node in comm}
+    score_map = dict(ranked_players)
+    top_36 = {n for n, _ in ranked_players[:len(true_players)]}
+
+    Gp_export = G_prime.copy()
+    for n in Gp_export.nodes():
+        u = user_individuals[n]
+        role = "InfluentialUser" if onto.InfluentialUser in u.is_a else "Connector"
+        Gp_export.nodes[n]["cluster_id"] = int(node_to_cluster[n])
+        Gp_export.nodes[n]["semantic_role"] = role
+        Gp_export.nodes[n]["obps_score"] = float(score_map.get(n, 0.0))
+        Gp_export.nodes[n]["is_top_36_predicted"] = n in top_36
+        Gp_export.nodes[n]["is_ground_truth"] = n in true_players
+
+    nx.write_graphml(Gp_export, "facebook_pruned_G_prime.graphml")
+    print("Exported facebook_raw_G.graphml and facebook_pruned_G_prime.graphml for Cytoscape.")
+    
 if __name__ == "__main__":
     m, degOfM, btwOfM, cloOfM = load_graph_and_centralities()
     user_circles, circle_ids = load_all_circles("dataset/facebook")
@@ -433,7 +459,7 @@ if __name__ == "__main__":
     # Threshold sweep matching Figs. 8 & 9
     thresholds = [0.005, 0.01, 0.02, 0.03, 0.05]
     for thresh in thresholds:
-        onto, ranked, comms, G_p, elapsed = run_obps_experiment(
+        onto, ranked, comms, G_p, user_ind, elapsed = run_obps_experiment(
             m, degOfM, btwOfM, cloOfM, user_circles, circle_ids,
             threshold=thresh, run_hermit=True
         )
@@ -459,6 +485,7 @@ if __name__ == "__main__":
                 f"Individuals: {len(list(onto.individuals()))}"
             )
             visualize_forest_clearing(m, G_p, comms, set(pred_nodes))
+            export_to_cytoscape(m, G_p, comms, ranked, true_players, user_ind, onto)
 
         # Clean up ontology world so individuals do not accumulate across iterations
         onto.destroy()
